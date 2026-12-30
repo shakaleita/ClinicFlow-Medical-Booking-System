@@ -1,5 +1,11 @@
 # ClinicFlow — Digital Solution9 Engineering Portfolio
 
+<!-- DS9-discovery -->
+**Medical appointment booking system — full-stack source code and local demo.**
+
+React and FastAPI; clinic scheduling, appointment availability and rescheduling rules. Explore the documented setup and scope before adapting it; local portfolio MVP, not a hosted production service.
+<!-- /DS9-discovery -->
+
 <!-- DS9-visitor-intro -->
 **A calendar is easy. Avoiding booking conflicts is the engineering challenge.**
 
