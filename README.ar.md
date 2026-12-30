@@ -2,6 +2,10 @@
 
 # ClinicFlow — حجز المواعيد الطبية
 
+
+![مخطط آلية عمل ClinicFlow](docs/portfolio-cover.svg)
+
+
 **الحلول الرقمية 9 | هندسة تطبيقات الويب**
 
 [النسخة الإنجليزية](README.md) · [تحميل الشفرة المصدرية](https://github.com/shakaleita/ClinicFlow-Medical-Booking-System/archive/refs/heads/main.zip) · [نتائج الاختبارات](https://github.com/shakaleita/ClinicFlow-Medical-Booking-System/actions)
