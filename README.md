@@ -1,5 +1,7 @@
 # ClinicFlow — Digital Solution9 Engineering Portfolio
 
+[العربية](README.ar.md) · English edition
+
 <!-- DS9-discovery -->
 **Medical appointment booking system — full-stack source code and local demo.**
 
