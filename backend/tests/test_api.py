@@ -72,3 +72,18 @@ def test_canonical_times_prevent_duplicate_slots():
     assert client.post('/api/items',json={**payload,'day':'2031-2-3'}).status_code==422
     assert client.post('/api/items',json={**payload,'day':'2031-02-30'}).status_code==422
     assert client.post('/api/items',json=payload).status_code==409
+
+
+def test_schedule_batch_conflict_preserves_appointments():
+    a=client.post('/api/items',json={'patient':'Demo A','doctor':'Batch QA','day':'2033-01-01','time':'09:00'}).json()['id']
+    b=client.post('/api/items',json={'patient':'Demo B','doctor':'Batch QA','day':'2033-01-01','time':'10:00'}).json()['id']
+    route='/api/appointments/batch-reschedule'
+    changes=[{'id':a,'expected_day':'2033-01-01','expected_time':'09:00','day':'2033-01-02','time':'09:00'},
+             {'id':b,'expected_day':'2033-01-01','expected_time':'10:00','day':'2033-01-02','time':'09:00'}]
+    assert client.post(route,json={'changes':changes}).status_code==409
+    assert client.get(f'/api/appointments/{a}/history').json()==[]
+    assert {x['id']:x for x in client.get('/api/items').json()}[a]['day']=='2033-01-01'
+    changes[1]['time']='10:00'
+    assert client.post(route,json={'changes':changes}).json()['changed']==2
+    assert len(client.get(f'/api/appointments/{a}/history').json())==1
+    assert client.post(route,json={'changes':changes}).status_code==409
