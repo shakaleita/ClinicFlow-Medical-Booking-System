@@ -60,6 +60,7 @@ def create_item(a:Appointment):
 @app.patch('/api/items/{item_id}')
 def cancel(item_id:int):
     with db() as c:
+        c.execute('BEGIN IMMEDIATE')
         prior=c.execute("SELECT day,time FROM appointments WHERE id=? AND status='Booked'",(item_id,)).fetchone()
         cur=c.execute("UPDATE appointments SET status='Cancelled' WHERE id=? AND status='Booked'",(item_id,))
         if not cur.rowcount:raise HTTPException(404,'Active appointment not found')
@@ -105,6 +106,7 @@ def reschedule(item_id: int, slot: Reschedule):
     verify_slot(slot.day,slot.time)
     try:
         with db() as con:
+            con.execute('BEGIN IMMEDIATE')
             existing=con.execute('SELECT * FROM appointments WHERE id=?',(item_id,)).fetchone()
             if not existing or existing['status']!='Booked':
                 raise HTTPException(404,'Active appointment not found')
@@ -130,3 +132,36 @@ def appointment_history(appointment_id:int):
 
 from security import install_auth
 install_auth(app,DB)
+
+from pydantic import Field
+class AppointmentChange(BaseModel):
+    id:int=Field(gt=0,strict=True)
+    expected_day:str
+    expected_time:str
+    day:str
+    time:str
+class ScheduleBatch(BaseModel):
+    changes:list[AppointmentChange]=Field(min_length=1,max_length=50)
+
+@app.post('/api/appointments/batch-reschedule')
+def batch_reschedule(payload:ScheduleBatch):
+    if len({x.id for x in payload.changes})!=len(payload.changes):
+        raise HTTPException(422,'Duplicate appointment ID')
+    for item in payload.changes:
+        verify_slot(item.expected_day,item.expected_time)
+        verify_slot(item.day,item.time)
+    try:
+        with db() as con:
+            con.execute('BEGIN IMMEDIATE')
+            changed=0
+            for item in payload.changes:
+                old=con.execute('SELECT * FROM appointments WHERE id=?',(item.id,)).fetchone()
+                if not old or old['status']!='Booked' or (old['day'],old['time'])!=(item.expected_day,item.expected_time):
+                    raise HTTPException(409,'Appointment changed; refresh the schedule')
+                if (item.day,item.time)==(old['day'],old['time']):continue
+                con.execute('UPDATE appointments SET day=?,time=? WHERE id=?',(item.day,item.time,item.id))
+                con.execute('INSERT INTO appointment_events(appointment_id,action,from_day,from_time,to_day,to_time) VALUES(?,?,?,?,?,?)',(item.id,'rescheduled',old['day'],old['time'],item.day,item.time))
+                changed+=1
+            return {'processed':len(payload.changes),'changed':changed}
+    except sqlite3.IntegrityError:
+        raise HTTPException(409,'A requested slot is occupied; no changes committed')
