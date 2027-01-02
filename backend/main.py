@@ -1,7 +1,7 @@
 APP_TITLE = 'ClinicFlow'
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from typing import Any
 import sqlite3, os
 from contextlib import contextmanager
@@ -45,6 +45,15 @@ class Appointment(BaseModel):
     time:str
     reason:str=""
     status:str="Booked"
+
+    @field_validator('patient','doctor')
+    @classmethod
+    def tidy_name(cls,value:str):
+        return clean_name(value)
+
+def clean_name(value:str)->str:
+    """Trim and collapse spaces so one person cannot occupy two slot identities."""
+    return ' '.join(value.split())
 @app.get('/api/items')
 def items():
     with db() as c:return rows(c.execute('SELECT * FROM appointments ORDER BY day DESC,time DESC'))
@@ -95,10 +104,11 @@ def verify_slot(day: str, slot: str):
 @app.get('/api/availability')
 def availability(doctor: str, day: str):
     verify_slot(day,'09:00')
-    if not doctor.strip():
+    doctor=clean_name(doctor)
+    if not doctor:
         raise HTTPException(422,'Doctor required')
     with db() as con:
-        booked = con.execute("SELECT time FROM appointments WHERE doctor=? AND day=? AND status='Booked' ORDER BY time", (doctor,day))
+        booked = con.execute("SELECT time FROM appointments WHERE doctor=? COLLATE NOCASE AND day=? AND status='Booked' ORDER BY time", (doctor,day))
         return {'doctor':doctor,'day':day,'booked_times':[r['time'] for r in booked]}
 
 @app.patch('/api/reschedule/{item_id}')
@@ -129,6 +139,15 @@ def appointment_history(appointment_id:int):
         if not con.execute('SELECT 1 FROM appointments WHERE id=?',(appointment_id,)).fetchone():
             raise HTTPException(404,'Appointment not found')
         return rows(con.execute('SELECT * FROM appointment_events WHERE appointment_id=? ORDER BY id',(appointment_id,)))
+
+# Doctor names match regardless of capitals (ASCII letters). A database that already
+# holds such duplicates keeps working; resolve them to turn the protection on.
+try:
+    setup("""CREATE UNIQUE INDEX IF NOT EXISTS unique_active_slot_nocase
+        ON appointments(doctor COLLATE NOCASE,day,time) WHERE status='Booked';""")
+except sqlite3.IntegrityError:
+    import logging
+    logging.getLogger(__name__).warning('Existing double bookings differ only by capitals; resolve them and restart')
 
 from security import install_auth
 install_auth(app,DB)
